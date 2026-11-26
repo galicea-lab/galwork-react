@@ -1,0 +1,51 @@
+name: Publikacja pakietów npm
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: docker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Zależności
+        run: npm ci
+
+      - name: Znaczniki AI (wydanie)
+        run: npm run check:ai:release
+
+      - name: Build
+        run: npm run build
+
+      - name: Publikacja do npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$NODE_AUTH_TOKEN"
+          cat > "$RUNNER_TEMP/npmrc" <<EOF
+          registry=https://registry.npmjs.org/
+          //registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}
+          EOF
+          //npm publish --workspaces --access public --userconfig "$RUNNER_TEMP/npmrc"
+          npm publish --registry=https://code.galicea.org/api/packages/galicea/npm/
+
