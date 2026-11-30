@@ -11,8 +11,9 @@ sekcja "Tailwind" poniżej).
 
 ## Instalacja
 
+<!-- 2026-11-29: poprawiony scope pakietu; konfiguracja rejestru opisana w README repozytorium. -->
 ```
-yarn add @galicea/react-accessibility-toolbar
+yarn add @galicea-lab/react-accessibility-toolbar
 ```
 
 ## Podstawowe użycie

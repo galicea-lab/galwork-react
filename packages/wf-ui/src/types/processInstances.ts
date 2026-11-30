@@ -1,0 +1,107 @@
+import type { ProcessRolloutRead, UsageMode } from './rollouts'; // 2026-11-17
+/**
+ * Process Instances types based on OpenAPI specification
+ */
+
+import { UserSummary } from './common';
+
+export type ProcessInstanceStatus =
+  | 'running'
+  | 'waiting'
+  | 'suspended'
+  | 'completed'
+  | 'cancelled'
+  | 'error';
+
+export interface ProcessInstanceAction {
+  expected_lock_version: number;
+  reason?: string | null;
+}
+
+export interface ProcessInstanceCreate {
+  process_model_key: string;
+  title: string;
+  business_key?: string | null;
+  data?: Record<string, unknown>;
+  document_ids?: string[];
+}
+
+export interface ProcessInstanceRead {
+  id: string;
+  process_model_version_id: string;
+  process_model_key?: string | null;
+  process_model_name?: string | null;
+  business_key?: string | null;
+  title: string;
+  status: ProcessInstanceStatus;
+  summary: Record<string, unknown>;
+  started_by?: UserSummary | null;
+  started_at: string;
+  completed_at?: string | null;
+  updated_at: string;
+  error_message?: string | null;
+  lock_version: number;
+  // 2026-11-13: instancja uruchomiona przez inną (sendTask / szybka akcja)
+  parent_instance_id?: string | null;
+  parent_task_id?: string | null;
+  // 2026-11-13: krok systemowy (np. podpis w Signius) czeka - kolejne sprawdzenie
+  next_wakeup_at?: string | null;
+  /** 2026-11-27: krok systemowy czeka na dane od użytkownika (POST /input) */
+  input_request?: ProcessInstanceInputRequest | null;
+  /** 2026-11-17: tryb użycia obiegu w chwili startu sprawy (null = bez wdrożenia) */
+  usage_mode?: UsageMode | null;
+  rollout?: ProcessRolloutRead | null;
+  /** 2026-11-22: kolumny listy (`metadata_extraction_paths` wersji modelu) */
+  metadata?: Record<string, unknown>;
+}
+
+/** 2026-11-27: pole do uzupełnienia - schemat i uiSchema z formularza modelu */
+export interface ProcessInstanceInputField {
+  key: string;
+  title: string;
+  json_schema: Record<string, unknown>;
+  ui_schema: Record<string, unknown>;
+}
+
+/** 2026-11-27: krok czeka na plik - nowy dokument (`role`) albo nowa wersja `document_id` */
+export interface ProcessInstanceInputDocument {
+  role?: string | null;
+  document_id?: string | null;
+  title?: string | null;
+  pdf: boolean;
+}
+
+/** 2026-11-27: krok systemowy czeka na dane od użytkownika */
+export interface ProcessInstanceInputRequest {
+  element: string;
+  step: string;
+  message: string;
+  fields: ProcessInstanceInputField[];
+  document?: ProcessInstanceInputDocument | null;
+}
+
+// 2026-11-25: GET /process-instances/counts - liczba widocznych spraw wg modelu
+export interface ProcessInstanceCounts {
+  counts: Record<string, number>;
+}
+
+export interface PageProcessInstanceRead {
+  items: ProcessInstanceRead[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ProcessInstanceFilterParams {
+  limit?: number;
+  offset?: number;
+  status?: ProcessInstanceStatus | null;
+  process_model_key?: string | null;
+  parent_instance_id?: string | null; // 2026-11-13: instancje potomne
+  /** 2026-11-22: fragment tytułu, numeru albo metadanych */
+  q?: string | null;
+  /** 2026-11-22: np. `-started_at`, `m.nazwa`, `-m.data_przegladu` */
+  sort?: string | null;
+  /** 2026-11-22: filtry metadanych `m.<klucz>` (równość tekstowa) */
+  [metadataFilter: `m.${string}`]: string | undefined;
+}

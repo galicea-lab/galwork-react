@@ -1,6 +1,6 @@
 {
   "name": "@galicea-lab/rjsf-widgets",
-  "version": "0.1.1",
+  "version": "0.1.6",
   "description": "Tailwind theme, SchemaForm wrapper and custom widgets (AsyncSelectWidget/TreeSelectWidget) for react-jsonschema-form (RJSF), shared across the Galwork apps",
   "license": "MIT",
   "repository": {

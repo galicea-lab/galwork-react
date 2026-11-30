@@ -57,20 +57,42 @@ export type TAuthToken = {
 
 // ## PODSTAWOWE FUNKCJE ZARZĄDZANIA PAMIĘCIĄ ##
 
+// 2026-11-29: zapis nie modyfikuje przekazanego obiektu (stan React trzyma
+// ten sam obiekt w kontekście) i liczy `expires_at` także z tokenu, gdy
+// Keycloak nie dosłał `expires_in` (np. odpowiedź odświeżenia).
 export const storeAuthTokens = (tokens: TAuthToken) => {
   if (typeof window === 'undefined') {
     return;
   }
   try {
-    // Oblicz i zapisz dokładny czas wygaśnięcia (w milisekundach)
-    if (tokens.expires_in) {
-      // Ustawiamy bufor, aby odświeżyć token chwilę PRZED jego faktycznym wygaśnięciem
-      const bufferSeconds = 60;
-      tokens.expires_at = Date.now() + (tokens.expires_in - bufferSeconds) * 1000;
+    const stored: TAuthToken = { ...tokens };
+    if (stored.expires_in) {
+      // bufor 60 s: token ma być wymieniony chwilę PRZED faktycznym wygaśnięciem
+      stored.expires_at = Date.now() + (stored.expires_in - 60) * 1000;
+    } else if (!stored.expires_at && stored.access_token) {
+      const exp = parseJwtExpSeconds(stored.access_token);
+      if (exp !== null) {
+        stored.expires_at = exp * 1000;
+      }
     }
-    sessionStorage.setItem(authConfig.storageKey, JSON.stringify(tokens));
+    sessionStorage.setItem(authConfig.storageKey, JSON.stringify(stored));
   } catch (error) {
     console.error("Failed to store auth tokens:", error);
+  }
+};
+
+/** `exp` tokenu (sekundy) bez rzucania wyjątkiem na uszkodzonym tokenie. */
+export const parseJwtExpSeconds = (token: string): number | null => {
+  try {
+    const payloadPart = token.split('.')[1];
+    if (!payloadPart) return null;
+    const payload = JSON.parse(
+      decodeURIComponent(window.atob(payloadPart.replace(/-/g, '+').replace(/_/g, '/'))
+        .split('').map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')),
+    );
+    return typeof payload?.exp === 'number' ? payload.exp : null;
+  } catch {
+    return null;
   }
 };
 
@@ -80,7 +102,10 @@ export const getAuthTokens = (): TAuthToken | null => {
   }
   try {
     const stored = sessionStorage.getItem(authConfig.storageKey);
-    return stored ? JSON.parse(stored) : null;
+    if (!stored) return null;
+    const parsed = JSON.parse(stored) as TAuthToken | null;
+    // 2026-11-29: wpis bez access_token (np. po częściowym zapisie) jest bezużyteczny.
+    return parsed?.access_token ? parsed : null;
   } catch (error) {
     console.error("Failed to parse auth tokens:", error);
     return null;

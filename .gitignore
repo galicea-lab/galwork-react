@@ -4,3 +4,7 @@ dev/
 .DS_Store
 *.log
 *.tgz
+
+# AI 2026-11-30: repo używa npm (package-lock.json); npm ci aktualizuje yarn.lock,
+# jeśli istnieje, przez co eksport publiczny widział "brudny" katalog roboczy.
+yarn.lock

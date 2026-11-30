@@ -1,6 +1,0 @@
-@galicea:registry=https://code.galicea.org/api/packages/galicea/npm/
-//code.galicea.org/api/packages/galicea/npm/:_authToken=${NPM_TOKEN}
-
-registry=https://registry.npmjs.org/
-
-// Dla Yarn Berry (2/3/4), konfiguracja registry odbywa się przez .yarnrc.yml, a nie .npmrc

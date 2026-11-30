@@ -186,7 +186,7 @@ function AsyncSelectWidgetImpl(props: WidgetProps) {
       </div>
 
       {open && !readonly && !disabled && (
-        <div className="absolute z-20 mt-1 w-full max-h-56 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg text-xs">
+        <div className="absolute z-20 mt-1 w-full max-h-80 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg text-xs">
           {loading && <div className="px-3 py-2 text-slate-400">Wyszukiwanie...</div>}
           {!loading && fetchError && <div className="px-3 py-2 text-rose-600">{fetchError}</div>}
           {!loading && !fetchError && optionsList.length === 0 && (

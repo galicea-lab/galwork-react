@@ -1,6 +1,6 @@
 {
   "name": "@galicea-lab/nextjs-keycloak-auth",
-  "version": "0.1.30",
+  "version": "0.1.33",
   "description": "Reusable Keycloak authentication components for Next.js applications",
   "license": "MIT",
   "repository": {

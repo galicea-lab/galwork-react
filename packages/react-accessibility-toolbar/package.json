@@ -1,6 +1,6 @@
 {
   "name": "@galicea-lab/react-accessibility-toolbar",
-  "version": "0.1.1",
+  "version": "0.1.5",
   "description": "Reusable, configurable accessibility toolbar component (font size, high contrast, collapse) for React applications",
   "license": "MIT",
   "repository": {
@@ -40,7 +40,7 @@
     "react-dom": "^19.0.0",
     "typescript": "^5.0.0"
   },
- "publishConfig": {
+  "publishConfig": {
     "access": "public"
   }
 }

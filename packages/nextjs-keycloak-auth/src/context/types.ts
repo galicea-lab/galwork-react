@@ -32,6 +32,12 @@ export type AuthValuesType = {
   logout: () => void
   authToken: TAuthToken | null
   user: UserDataType | null
+  /**
+   * 2026-11-29: odświeżenie tokenu na żądanie (np. axios po 401, przed
+   * ponowieniem żądania). Jedno odświeżenie naraz; `null` = sesja wygasła
+   * albo brak refresh_token (wtedy użytkownik jest już wylogowany).
+   */
+  refreshToken: () => Promise<TAuthToken | null>
   setLoading: (value: boolean) => void
   setUser: (value: UserDataType | null) => void
   setAuthToken: (token: TAuthToken | null) => void // Może być null po wylogowaniu
