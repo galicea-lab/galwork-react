@@ -546,6 +546,248 @@ function ObjectFieldTemplate(props: ObjectFieldTemplateProps) {
   );
 }
 
+// Grupy pól sekcji - zwijane (disclosure) albo zakładki.
+// Grupowanie jest tylko wizualne: pola zostają na swoim poziomie schematu,
+// więc kształt danych (ścieżki metadanych, wyrażenia BPMN, wydruki) się nie
+// zmienia. Konfiguracja w uiSchema obiektu (także korzenia formularza):
+//   "ui:ObjectFieldTemplate": "Groups",
+//   "ui:options": {
+//     "groupsLayout": "disclosure" | "tabs",      (domyślnie disclosure)
+//     "groups": [{ "title": "Szczegóły", "fields": ["Uwagi", ...],
+//                  "description": "...", "collapsed": true }]
+//   }
+// Pola spoza grup są wyświetlane przed grupami. Pola, których nie ma w schemacie
+// (np. ukryte w kroku przez x-permissions), są pomijane, a pusta grupa znika.
+type FieldGroupOptions = {
+  title?: string;
+  fields?: string[];
+  description?: string;
+  collapsed?: boolean;
+};
+
+type ResolvedGroup = {
+  key: string;
+  title: string;
+  description?: string;
+  collapsed: boolean;
+  props: ObjectFieldTemplateProps['properties'];
+  hasError: boolean;
+  needsInput: boolean;
+};
+
+function isEmptyValue(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    value === '' ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
+function errorSchemaHasErrors(node: unknown): boolean {
+  if (!node || typeof node !== 'object') {
+    return false;
+  }
+  return Object.entries(node as Record<string, unknown>).some(([key, value]) =>
+    key === '__errors'
+      ? Array.isArray(value) && value.length > 0
+      : errorSchemaHasErrors(value),
+  );
+}
+
+function ErrorDot() {
+  return (
+    <span
+      className="ml-1 inline-block h-2 w-2 rounded-full bg-rose-500"
+      title="Pola w tej grupie mają błędy"
+      aria-label="błędy"
+    />
+  );
+}
+
+function GroupDisclosure({ group }: { group: ResolvedGroup }) {
+  // Grupa jest otwarta na starcie, gdy nie jest zwinięta w konfiguracji albo
+  // gdy ma błędy lub puste pole wymagane - inaczej łatwo je przeoczyć.
+  const [open, setOpen] = React.useState(
+    !group.collapsed || group.hasError || group.needsInput,
+  );
+  React.useEffect(() => {
+    // Błędy pojawiają się po próbie zapisu - wtedy rozwijamy grupę.
+    if (group.hasError) {
+      setOpen(true);
+    }
+  }, [group.hasError]);
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}
+      // Natywna walidacja (atrybut `required`) zgłasza `invalid`, zanim
+      // przeglądarka ustawi fokus na polu - rozwijamy grupę od razu w DOM,
+      // inaczej pole w zwiniętej grupie byłoby nieosiągalne.
+      onInvalidCapture={(event) => {
+        (event.currentTarget as HTMLDetailsElement).open = true;
+        setOpen(true);
+      }}
+      className="rounded-md border border-slate-200"
+    >
+      <summary className="flex cursor-pointer select-none list-none items-center gap-1 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+        <Icon icon={open ? 'mdi:chevron-down' : 'mdi:chevron-right'} className="h-4 w-4" />
+        {group.title}
+        {group.hasError && <ErrorDot />}
+      </summary>
+      <div className="space-y-3 px-3 pb-3 pt-1">
+        {group.description && <p className="text-xs text-slate-500">{group.description}</p>}
+        {group.props.map((prop) => prop.content)}
+      </div>
+    </details>
+  );
+}
+
+function GroupTabs({ groups, idPrefix }: { groups: ResolvedGroup[]; idPrefix: string }) {
+  const [active, setActive] = React.useState(0);
+  // `invalid` przychodzi dla każdego błędnego pola po kolei; fokus dostaje
+  // pierwsze z nich, więc w jednej rundzie walidacji liczy się tylko pierwsze.
+  const invalidRound = React.useRef(false);
+  const firstWithError = groups.findIndex((group) => group.hasError);
+  React.useEffect(() => {
+    // Po próbie zapisu przechodzimy do pierwszej zakładki z błędem, jeśli
+    // bieżąca jest bez błędów.
+    if (firstWithError >= 0) {
+      setActive((current) => (groups[current]?.hasError ? current : firstWithError));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstWithError]);
+  const current = Math.min(active, groups.length - 1);
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0) {
+      return;
+    }
+    event.preventDefault();
+    const next = (current + step + groups.length) % groups.length;
+    setActive(next);
+    document.getElementById(`${idPrefix}-tab-${next}`)?.focus();
+  };
+
+  return (
+    <div>
+      <div role="tablist" className="flex flex-wrap gap-1 border-b border-slate-200">
+        {groups.map((group, index) => (
+          <button
+            key={group.key}
+            id={`${idPrefix}-tab-${index}`}
+            type="button"
+            role="tab"
+            aria-selected={index === current}
+            aria-controls={`${idPrefix}-panel-${index}`}
+            tabIndex={index === current ? 0 : -1}
+            onClick={() => setActive(index)}
+            onKeyDown={onKeyDown}
+            className={`-mb-px flex items-center border-b-2 px-3 py-1.5 text-xs font-semibold ${
+              index === current
+                ? 'border-sky-600 text-sky-700'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            {group.title}
+            {group.hasError && <ErrorDot />}
+          </button>
+        ))}
+      </div>
+      {groups.map((group, index) => (
+        // Panele zostają w DOM (ukryte), żeby nie tracić stanu widgetów.
+        <div
+          key={group.key}
+          id={`${idPrefix}-panel-${index}`}
+          role="tabpanel"
+          aria-labelledby={`${idPrefix}-tab-${index}`}
+          hidden={index !== current}
+          // Jak w disclosure: pole z błędem natywnej walidacji musi być widoczne,
+          // zanim przeglądarka spróbuje ustawić na nim fokus.
+          onInvalidCapture={(event) => {
+            if (invalidRound.current) {
+              return;
+            }
+            invalidRound.current = true;
+            setTimeout(() => {
+              invalidRound.current = false;
+            }, 0);
+            const panel = event.currentTarget as HTMLDivElement;
+            panel.parentElement
+              ?.querySelectorAll<HTMLElement>(':scope > [role="tabpanel"]')
+              .forEach((other) => {
+                other.hidden = other !== panel;
+              });
+            setActive(index);
+          }}
+          className="space-y-3 pt-3"
+        >
+          {group.description && <p className="text-xs text-slate-500">{group.description}</p>}
+          {group.props.map((prop) => prop.content)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function GroupsObjectFieldTemplate(props: ObjectFieldTemplateProps) {
+  const { properties, uiSchema, schema, formData, errorSchema, fieldPathId } = props;
+  const options = getUiOptions(uiSchema);
+  const configured = (Array.isArray(options.groups) ? options.groups : []) as FieldGroupOptions[];
+  const layout = options.groupsLayout === 'tabs' ? 'tabs' : 'disclosure';
+
+  const byName = new Map(properties.map((prop) => [prop.name, prop]));
+  const grouped = new Set(configured.flatMap((group) => group.fields ?? []));
+  const required = new Set(schema.required ?? []);
+  const data = (formData ?? {}) as Record<string, unknown>;
+  const errors = (errorSchema ?? {}) as Record<string, unknown>;
+
+  const groups: ResolvedGroup[] = configured
+    .map((group, index) => {
+      const members = (group.fields ?? [])
+        .map((name) => byName.get(name))
+        .filter((prop): prop is NonNullable<typeof prop> => prop !== undefined);
+      const visible = members.filter((prop) => !prop.hidden);
+      return {
+        key: `${index}-${group.title ?? ''}`,
+        title: group.title ?? `Grupa ${index + 1}`,
+        description: group.description,
+        collapsed: group.collapsed ?? layout === 'disclosure',
+        props: members,
+        hasError: members.some((prop) => errorSchemaHasErrors(errors[prop.name])),
+        needsInput: visible.some(
+          (prop) =>
+            required.has(prop.name) &&
+            !prop.readonly &&
+            !prop.disabled &&
+            isEmptyValue(data[prop.name]),
+        ),
+        visibleCount: visible.length,
+      };
+    })
+    .filter((group) => group.visibleCount > 0)
+    .map(({ visibleCount: _visibleCount, ...group }) => group);
+
+  const ungrouped = properties.filter((prop) => !grouped.has(prop.name));
+  const idPrefix = fieldPathId.$id;
+  const groupContent =
+    layout === 'tabs'
+      ? groups.length > 0 && <GroupTabs key="__groups" groups={groups} idPrefix={idPrefix} />
+      : groups.map((group) => <GroupDisclosure key={`__group-${group.key}`} group={group} />);
+
+  // Tytuł, opis i przycisk dodawania pól - jak w zwykłej sekcji.
+  return (
+    <ObjectFieldTemplate
+      {...props}
+      properties={[
+        ...ungrouped,
+        { name: '__groups', content: <React.Fragment key="__groups">{groupContent}</React.Fragment>, hidden: false },
+      ]}
+    />
+  );
+}
+
 function TitleFieldTemplate(props: TitleFieldProps) {
   const { id, title, required } = props;
   if (!title) {
@@ -781,7 +1023,9 @@ export const templates: FormTemplates = {
   ArrayFieldTemplate,
   ArrayFieldItemTemplate,
   ButtonTemplates: buttonTemplates,
-};
+  // Wybierany w uiSchema po nazwie: "ui:ObjectFieldTemplate": "Groups".
+  Groups: GroupsObjectFieldTemplate,
+} as FormTemplates;
 
 export const widgets: FormWidgets = {
   TextareaWidget,
